@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cyber Crystal: Emojis Fixed</title>
+    <style>
+        body { 
+            background: radial-gradient(circle, #0d0d1a 0%, #000 100%); 
+            color: #fff; display: flex; flex-direction: column; align-items: center; 
+            font-family: 'Segoe UI', Roboto, sans-serif; min-height: 100vh; margin: 0; overflow: hidden;
+            touch-action: manipulation; user-select: none;
+        }
+        #ui { text-align: center; margin-top: 15px; z-index: 10; width: 100%; }
+        .score-container { font-size: 2.2em; font-weight: bold; color: #00d4ff; text-shadow: 0 0 10px #00d4ff; }
+        
+        #diamond-trigger { cursor: pointer; display: inline-block; user-select: none; transition: transform 0.1s; }
+        .diamond-pulse { animation: crystalGrow 0.3s ease-out; }
+        @keyframes crystalGrow {
+            0% { transform: scale(1); }
+            50% { transform: scale(1.5); }
+            100% { transform: scale(1); }
+        }
+
+        canvas { max-width: 90vw; height: auto; filter: drop-shadow(0 0 20px rgba(0, 212, 255, 0.2)); }
+
+        .shop { 
+            display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; 
+            background: rgba(0, 212, 255, 0.05); padding: 12px; border-radius: 15px; 
+            width: 95%; max-width: 450px; margin-bottom: 10px; border: 1px solid #00d4ff33;
+        }
+        .upgrade { 
+            background: rgba(255, 255, 255, 0.05); padding: 10px 5px; border-radius: 10px; 
+            border: 1px solid #444; text-align: center; position: relative; transition: 0.2s;
+        }
+        .upgrade.maxed { border-color: #00ff88; background: rgba(0, 255, 136, 0.1); }
+        .upgrade.locked { opacity: 0.2; filter: grayscale(1); pointer-events: none; }
+        
+        .lvl-tag {
+            position: absolute; top: 0; left: 0; background: #00d4ff; 
+            color: #000; font-size: 9px; font-weight: bold; padding: 2px 6px; border-bottom-right-radius: 8px;
+        }
+        .upgrade b { color: #00d4ff; display: block; font-size: 0.8em; margin-top: 5px; text-transform: uppercase; }
+        .price { color: #ffd700; font-weight: bold; display: block; margin-top: 6px; font-size: 0.85em; }
+        
+        .rebirth-btn { 
+            background: #ffd70022; color: #ffd700; border: 1px solid #ffd700; 
+            padding: 15px 40px; border-radius: 12px; font-weight: bold; cursor: pointer; 
+            display: none; margin: 10px 0; animation: buttonPulse 1s infinite;
+            text-transform: uppercase; letter-spacing: 1px;
+        }
+        @keyframes buttonPulse { 0% { box-shadow: 0 0 5px #ffd700; } 50% { transform: scale(1.05); box-shadow: 0 0 20px #ffd700; } 100% { box-shadow: 0 0 5px #ffd700; } }
+
+        #admin-modal { 
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: #111; border: 2px solid #ff0055; padding: 20px; border-radius: 15px; z-index: 1000; width: 280px;
+            box-shadow: 0 0 100px #000;
+        }
+        .adm-btn { width: 100%; padding: 10px; margin: 4px 0; background: #222; color: #fff; border: 1px solid #ff0055; cursor: pointer; font-weight: bold; }
+        .adm-btn.danger { background: #420000; border-color: #ff0000; color: #ff9999; }
+
+        .particle { position: fixed; pointer-events: none; animation: floatUp 0.6s forwards; font-weight: bold; z-index: 100; }
+        @keyframes floatUp { 0% { transform: translateY(0); opacity: 1; } 100% { transform: translateY(-70px); opacity: 0; } }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <div class="score-container">
+            <span id="score">0</span> 
+            <span id="diamond-trigger" onclick="handleSecretClick()">💎</span>
+        </div>
+        <div style="font-size: 0.8em; opacity: 0.8; margin-top: 5px;">
+            Клик: <span id="click-p">1</span> | Авто: <span id="auto-p">0</span> | x<span id="mult-p">1</span>
+        </div>
+        <div id="limit-info" style="font-size: 0.7em; color: #ff0055; margin-top: 5px; font-weight: bold;">ЦЕЛЬ: LVL 25</div>
+    </div>
+
+    <canvas id="crystalCanvas" width="400" height="340"></canvas>
+
+    <div class="shop">
+        <div class="upgrade" id="u-click" onclick="buy('click')">
+            <div class="lvl-tag">L<span id="l-click">0</span></div>
+            <b id="n-click">⚡ УСИЛЕНИЕ</b><span class="price">💰 <span id="c-click">10</span></span>
+        </div>
+        <div class="upgrade" id="u-auto" onclick="buy('auto')">
+            <div class="lvl-tag">L<span id="l-auto">0</span></div>
+            <b id="n-auto">🤖 ДРОН</b><span class="price">💰 <span id="c-auto">50</span></span>
+        </div>
+        <div id="u-crit" class="upgrade locked" onclick="buy('crit')">
+            <div class="lvl-tag">L<span id="l-crit">0</span></div>
+            <b>🎯 КРИТ. УДАР</b><span class="price">💰 <span id="c-crit">300</span></span>
+        </div>
+        <div id="u-mult" class="upgrade locked" onclick="buy('mult')">
+            <div class="lvl-tag">L<span id="l-mult">0</span></div>
+            <b>💎 РЕЗОНАНС</b><span class="price">💰 <span id="c-mult">1000</span></span>
+        </div>
+    </div>
+
+    <button id="rb-btn" class="rebirth-btn" onclick="doRebirth()">ПЕРЕРОЖДЕНИЕ</button>
+
+    <div id="admin-modal">
+        <h4 style="margin:0 0 10px 0; color:#ff0055; text-align:center;">CONSOLE ACCESS</h4>
+        <input type="number" id="adm-val" style="width:100%; box-sizing:border-box; background:#000; color:#fff; border:1px solid #444; padding:8px;" placeholder="Количество 💎">
+        <button class="adm-btn" onclick="score += (parseInt(document.getElementById('adm-val').value) || 0); updateUI()">ДОБАВИТЬ 💎</button>
+        <button class="adm-btn" onclick="score = Infinity; updateUI()">БЕСКОНЕЧНОСТЬ</button>
+        <button class="adm-btn" onclick="cheatMax()">МАКС. ВСЁ (ЛИМИТ)</button>
+        <hr style="border:0; border-top:1px solid #333; margin:10px 0;">
+        <button class="adm-btn danger" onclick="fullReset()">ПОЛНЫЙ СБРОС (WIPE)</button>
+        <button class="adm-btn" style="border-color:#333; color:#777" onclick="document.getElementById('admin-modal').style.display='none'">ЗАКРЫТЬ</button>
+    </div>
+
+<script>
+    const PWD = "qwe123";
+    let score = 0, rebirths = 0, maxLvl = 25;
+    let stats = { click: 1, auto: 0, mult: 1, crit: 0 };
+    let lvls = { click: 0, auto: 0, crit: 0, mult: 0 };
+    let costs = { click: 10, auto: 50, crit: 300, mult: 1000 };
+    let drones = [];
+    let isBeaming = false;
+    let sClicks = 0, sTime = 0;
+
+    const canvas = document.getElementById('crystalCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // Эмодзи теперь вшиты прямо в названия, поэтому дублировать их не нужно
+    const names = {
+        click: ["⚡ УСИЛЕНИЕ", "🧤 ПЕРЧАТКА", "☄️ МЕТЕОР", "⚛️ СИНГУЛЯР"],
+        auto: ["🤖 ДРОН", "🛸 НЛО", "🛰️ СПУТНИК", "🌌 ЖНЕЦ"]
+    };
+
+    function handleSecretClick() {
+        const btn = document.getElementById('diamond-trigger');
+        btn.classList.remove('diamond-pulse');
+        void btn.offsetWidth;
+        btn.classList.add('diamond-pulse');
+        
+        let now = Date.now();
+        if(now - sTime > 1000) sClicks = 0;
+        sClicks++; sTime = now;
+        if(sClicks >= 5) {
+            sClicks = 0;
+            if(prompt("Пароль:") === PWD) document.getElementById('admin-modal').style.display = 'block';
+        }
+    }
+
+    function buy(type, free = false) {
+        if (lvls[type] >= maxLvl) return;
+        if (free || score >= costs[type] || score === Infinity) {
+            if (!free && score !== Infinity) score -= costs[type];
+            lvls[type]++;
+            
+            if (type === 'click') stats.click += (1 + Math.floor(lvls.click/5));
+            if (type === 'auto') {
+                stats.auto += (2 + Math.floor(lvls.auto/5));
+                drones.push({ angle: Math.random()*Math.PI*2, dist: 125 + Math.random()*40, speed: 0.01 + Math.random()*0.01 });
+            }
+            if (type === 'crit') stats.crit = Math.min(100, stats.crit + 2);
+            if (type === 'mult') stats.mult += 0.2;
+
+            costs[type] *= 1.45;
+            updateUI();
+        }
+    }
+
+    function doRebirth() {
+        rebirths++;
+        maxLvl = Math.min(100, maxLvl + 25);
+        let oldMult = rebirths + 1;
+        score = 0;
+        lvls = { click: 0, auto: 0, crit: 0, mult: 0 };
+        costs = { click: 10, auto: 50, crit: 300, mult: 1000 };
+        stats = { click: 1, auto: 0, mult: oldMult, crit: 0 };
+        drones = [];
+        updateUI();
+        alert("ПЕРЕРОЖДЕНИЕ! Множитель: x" + oldMult);
+    }
+
+    function fullReset() {
+        if(confirm("Сбросить всё?")) {
+            score = 0; rebirths = 0; maxLvl = 25;
+            stats = { click: 1, auto: 0, mult: 1, crit: 0 };
+            lvls = { click: 0, auto: 0, crit: 0, mult: 0 };
+            costs = { click: 10, auto: 50, crit: 300, mult: 1000 };
+            drones = [];
+            updateUI();
+        }
+    }
+
+    function cheatMax() {
+        for(let k in lvls) {
+            let isLocked = (rebirths === 0 && (k === 'crit' || k === 'mult'));
+            if(!isLocked) { while(lvls[k] < maxLvl) buy(k, true); }
+        }
+        updateUI();
+    }
+
+    function updateUI() {
+        document.getElementById('score').innerText = score === Infinity ? "INF" : Math.floor(score).toLocaleString();
+        document.getElementById('click-p').innerText = Math.floor(stats.click * stats.mult);
+        document.getElementById('auto-p').innerText = Math.floor(stats.auto * stats.mult);
+        document.getElementById('mult-p').innerText = stats.mult.toFixed(1);
+        document.getElementById('limit-info').innerText = `ЦЕЛЬ: ВСЕ LVL ${maxLvl}`;
+
+        let cStage = Math.min(Math.floor(lvls.click / 25), 3);
+        let aStage = Math.min(Math.floor(lvls.auto / 25), 3);
+        
+        // Исправлено: теперь названия подставляются напрямую из массива, без лишних символов
+        document.getElementById('n-click').innerText = names.click[cStage];
+        document.getElementById('n-auto').innerText = names.auto[aStage];
+
+        let canRB = true;
+        for(let k in lvls) {
+            let locked = (rebirths === 0 && (k === 'crit' || k === 'mult'));
+            let card = document.getElementById('u-'+k);
+            document.getElementById('l-'+k).innerText = lvls[k];
+            document.getElementById('c-'+k).innerText = lvls[k] >= maxLvl ? "MAX" : Math.floor(costs[k]).toLocaleString();
+            
+            if(locked) {
+                card.classList.add('locked');
+            } else {
+                card.classList.remove('locked');
+                if(lvls[k] < maxLvl) canRB = false;
+                if(lvls[k] >= maxLvl) card.classList.add('maxed'); else card.classList.remove('maxed');
+            }
+        }
+        document.getElementById('rb-btn').style.display = (canRB && maxLvl < 100) ? 'block' : 'none';
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        let time = Date.now() * 0.002, cx = 200, cy = 170, p = Math.sin(time) * 5;
+        const f = (pts, c) => {
+            ctx.fillStyle = c; ctx.beginPath();
+            ctx.moveTo(cx + pts[0][0], cy + pts[0][1] + p);
+            for(let i=1; i<pts.length; i++) ctx.lineTo(cx + pts[i][0], cy + pts[i][1] + p);
+            ctx.fill(); ctx.strokeStyle = "rgba(255,255,255,0.1)"; ctx.stroke();
+        };
+        f([[0,-110], [75,0], [0,40], [-75,0]], '#00d4ff'); f([[0,-110], [-75,0], [0,40]], '#009ccf');      
+        f([[-75,0], [0,40], [0,110], [-55,55]], '#006a8e'); f([[75,0], [0,40], [0,110], [55,55]], '#0083af');
+
+        let droneStage = Math.min(Math.floor(lvls.auto / 25), 3);
+        drones.forEach(d => {
+            d.angle += d.speed;
+            let dx = cx + Math.cos(d.angle) * d.dist, dy = cy + Math.sin(d.angle) * (d.dist * 0.5);
+            if(isBeaming) {
+                ctx.beginPath(); ctx.strokeStyle = droneStage === 3 ? "rgba(255,0,0,0.4)" : "rgba(0,212,255,0.3)";
+                ctx.moveTo(dx, dy); ctx.lineTo(cx, cy); ctx.stroke();
+            }
+            ctx.save(); ctx.translate(dx, dy); ctx.rotate(d.angle + Math.PI/2);
+            ctx.shadowBlur = isBeaming ? 10 : 5; ctx.shadowColor = droneStage === 3 ? "red" : "#00d4ff";
+            if (droneStage === 0) { ctx.fillStyle = "#333"; ctx.fillRect(-6,-1,12,2); ctx.fillRect(-1,-4,2,8); } 
+            else if (droneStage === 1) { ctx.fillStyle = "#888"; ctx.beginPath(); ctx.ellipse(0,0,10,4,0,0,Math.PI*2); ctx.fill(); ctx.fillStyle="#0f0"; ctx.beginPath(); ctx.arc(0,-1,3,0,Math.PI*2); ctx.fill(); }
+            else if (droneStage === 2) { ctx.fillStyle = "#0044aa"; ctx.fillRect(-12,-2,8,4); ctx.fillRect(4,-2,8,4); ctx.fillStyle="#aaa"; ctx.fillRect(-3,-3,6,6); }
+            else { ctx.fillStyle = "#111"; ctx.beginPath(); ctx.moveTo(-8,-4); ctx.lineTo(0,-10); ctx.lineTo(8,-4); ctx.lineTo(0,0); ctx.fill(); ctx.fillStyle="red"; ctx.beginPath(); ctx.arc(0,-4,3,0,Math.PI*2); ctx.fill(); }
+            ctx.restore();
+        });
+        requestAnimationFrame(draw);
+    }
+
+    canvas.onmousedown = (e) => {
+        let isCrit = (Math.random()*100 < stats.crit);
+        let gain = stats.click * stats.mult * (isCrit ? 5 : 1);
+        if(score !== Infinity) score += gain;
+        let pt = document.createElement('div'); pt.className = 'particle'; pt.style.left = e.clientX + 'px'; pt.style.top = e.clientY + 'px';
+        pt.style.color = isCrit ? "#ff0055" : "#00d4ff"; pt.innerText = (isCrit ? "КРИТ! " : "+") + Math.floor(gain);
+        document.body.appendChild(pt); setTimeout(() => pt.remove(), 600); updateUI();
+    };
+
+    setInterval(() => {
+        if(stats.auto > 0) { score += (stats.auto * stats.mult); isBeaming = true; setTimeout(() => isBeaming = false, 90); updateUI(); }
+    }, 1000);
+
+    draw(); updateUI();
+</script>
+</body>
+</html>
